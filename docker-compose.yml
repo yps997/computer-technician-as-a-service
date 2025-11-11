@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: repair_shop_db
+    environment:
+      POSTGRES_USER: repair_user
+      POSTGRES_PASSWORD: repair_password
+      POSTGRES_DB: repair_shop
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U repair_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend (Flask)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: repair_shop_backend
+    environment:
+      DATABASE_URL: postgresql://repair_user:repair_password@db:5432/repair_shop
+      FLASK_HOST: 0.0.0.0
+      FLASK_PORT: 5000
+      DEBUG: "False"
+      SECRET_KEY: your-secret-key-change-me
+      JWT_SECRET_KEY: your-jwt-secret-change-me
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    command: python run.py
+
+  # Frontend (Next.js)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: repair_shop_frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:5000/api
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    command: npm run dev
+
+volumes:
+  postgres_data:
